@@ -1,0 +1,111 @@
+# Default configuration. Paths are relative to the repository root.
+# `data_root` holds the datasets (see data/README.md); `work_dir` receives
+# embeddings, checkpoints, predictions and results (about 60 GB in total).
+
+data_root: data
+work_dir: outputs
+
+datasets:
+  encoding: utf-8              # encoding of the source and target files
+  corpus: corpus/corpus.csv    # labelled corpus, columns: url, phishing (downloaded separately)
+  sources:                     # training sources, columns: url, phishing
+    TR-1: sources/TR-1.csv.gz
+    TR-2: sources/TR-2.csv.gz
+    TR-3: sources/TR-3.csv.gz
+  targets:                     # external test sets, columns: url, phishing
+    TE-1: targets/TE-1.csv.gz
+    TE-2: targets/TE-2.csv.gz
+    TE-3: targets/TE-3.csv.gz
+    TE-4: targets/TE-4.csv.gz
+    TE-5: targets/TE-5.csv.gz
+  corpus_validation_domains: 20000
+  split_seed: 42
+
+# Stage I: supervised contrastive adaptation of the sentence encoder.
+encoder:
+  base_model: sentence-transformers/all-MiniLM-L12-v2
+  seeds: [42, 43, 44]
+  epochs: 3
+  batch_size: 256
+  learning_rate: 2.0e-5
+  weight_decay: 0.01
+  warmup_ratio: 0.1            # linear warm-up, first epoch only
+  max_seq_length: 256
+  num_workers: 2
+
+# Stage II, readout 1: end-to-end fine-tuning with a linear head.
+finetune:
+  max_length: 128
+  batch_size: 256
+  epochs: 2
+  encoder_lr: 2.0e-5
+  head_lr: 1.0e-3
+  weight_decay: 0.01
+  warmup_ratio: 0.06
+  dropout: 0.1
+  evaluations_per_epoch: 4
+  patience: 3
+  grad_clip: 1.0
+
+# Stage II, readout 2: gradient-boosted trees on the frozen embedding.
+trees:
+  n_estimators: 1000
+  learning_rate: 0.05
+  max_depth: 8
+  subsample: 0.8
+  colsample_bytree: 0.8
+  max_delta_step: 1
+  early_stopping_rounds: 50
+  random_state: 42
+
+# Stage II, readout 3: similarity-weighted vote over the labelled corpus.
+memory:
+  encoder_seed: 42
+  k: 32
+  temperature: 0.05
+  exclude_similarity: 0.999
+
+# Uncertainty gate: escalate when |p_det - 0.5| < tau.
+gate:
+  tau: 0.40
+
+# Stage III: evidence retrieval in the pre-trained encoder space.
+retrieval:
+  shown: 8
+  candidates: 32
+  exclude_similarity: 0.999
+  max_example_chars: 150
+
+llm:
+  model: Qwen/Qwen2.5-32B-Instruct-AWQ
+  quantization: awq
+  dtype: float16
+  max_model_len: 2048
+  gpu_memory_utilization: 0.85
+  top_logprobs: 20
+  max_url_chars: 500
+  seed: 0
+
+stacking:
+  C: 1.0
+  clip: 1.0e-6
+
+evaluation:
+  bootstrap_resamples: 10000
+  bootstrap_seed: 0
+
+# Equal-data baselines (see baselines/README.md). Stage A trains each baseline's
+# own classifier on the corpus training split; Stage B applies the authors'
+# recipe on each training source. `hours: null` means no wall-time cap.
+baselines:
+  third_party: third_party
+  seed: 42
+  stage_b_hours: 6
+  stage_a:
+    domurls_bert:     {epochs: null, hours: 8}
+    dephides:         {epochs: 20,   hours: 8}
+    stealthphisher:   {epochs: 50,   hours: 8}
+    grambeddings:     {epochs: 5,    hours: 8}
+    bert_phishfinder: {epochs: 3,    hours: null}
+    transurl:         {epochs: 3,    hours: null}
+    pmanet:           {epochs: 3,    hours: null}
