@@ -1,0 +1,11 @@
+# Environment for baselines/domurls_bert.py and baselines/torch_models.py
+numpy
+pandas
+scikit-learn
+pyyaml
+ftfy
+tldextract
+torch
+transformers
+pytorch-lightning
+pytorch_pretrained_bert
