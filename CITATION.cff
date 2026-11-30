@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper below."
+title: "When the URL Is Not Enough: Retrieval-Grounded Large Language Model Escalation for Phishing URL Detection under Distribution Shift"
+type: software
+license: MIT
+authors:
+  - given-names: Musarat
+    family-names: Hussain
+  - given-names: Jamil
+    family-names: Hussain
+  - given-names: Junaid
+    family-names: Abbas
+  - given-names: Muhammad
+    family-names: Afzal
+  - given-names: Kim-Fung
+    family-names: Tsang
+  - given-names: Jingjing
+    family-names: Guo
+  - given-names: Hongyan
+    family-names: Wu
+preferred-citation:
+  type: article
+  title: "When the URL Is Not Enough: Retrieval-Grounded Large Language Model Escalation for Phishing URL Detection under Distribution Shift"
+  journal: "Knowledge-Based Systems"
+  authors:
+    - given-names: Musarat
+      family-names: Hussain
+    - given-names: Jamil
+      family-names: Hussain
+    - given-names: Junaid
+      family-names: Abbas
+    - given-names: Muhammad
+      family-names: Afzal
+    - given-names: Kim-Fung
+      family-names: Tsang
+    - given-names: Jingjing
+      family-names: Guo
+    - given-names: Hongyan
+      family-names: Wu
