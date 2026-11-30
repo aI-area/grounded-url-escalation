@@ -1,6 +1,6 @@
 # When the URL Is Not Enough
 
-Code for the paper *When the URL Is Not Enough: Retrieval-Grounded Large Language Model Escalation for Phishing URL Detection under Distribution Shift*.
+Code for the paper *When the URL Is Not Enough: Knowledge-Grounded Large Language Model Escalation for Phishing URL Detection under Distribution Shift*.
 
 Phishing URL detectors that score highly within one benchmark lose much of their accuracy on data from another source. The framework treats the two causes of this gap separately:
 
@@ -149,7 +149,7 @@ pytest
 
 ```bibtex
 @article{hussain_url_not_enough,
-  title   = {When the {URL} Is Not Enough: Retrieval-Grounded Large Language Model Escalation for Phishing {URL} Detection under Distribution Shift},
+  title   = {When the {URL} Is Not Enough: Knowledge-Grounded Large Language Model Escalation for Phishing {URL} Detection under Distribution Shift},
   author  = {Hussain, Musarat and Hussain, Jamil and Abbas, Junaid and Afzal, Muhammad and Tsang, Kim-Fung and Guo, Jingjing and Wu, Hongyan},
   journal = {Knowledge-Based Systems}
 }
