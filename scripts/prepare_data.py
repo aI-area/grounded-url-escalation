@@ -16,7 +16,7 @@ def main():
 
     corpus, split = prepare_corpus(cfg)
     summary = {"corpus": {"rows": len(corpus), "train": len(split["train"]), "validation": len(split["validation"])}}
-    for name in cfg.sources + cfg.targets:
+    for name in cfg.sources + cfg.targets + cfg.held_out:
         df = load_dataset(cfg, name)
         summary[name] = {"rows": len(df), "phishing": int(df.phishing.sum())}
         if name in cfg.sources:

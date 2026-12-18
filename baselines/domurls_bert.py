@@ -56,8 +56,10 @@ def stage_a(cfg, smoke):
     torch.manual_seed(seed)
     np.random.seed(seed)
     urls, labels, _ = common.corpus(cfg, smoke)
-    _, budget = common.stage_a_budget(cfg, MODEL)
+    max_epochs, budget = common.stage_a_budget(cfg, MODEL)
     budget = 60.0 if smoke else budget
+    if max_epochs is None and budget == float("inf"):
+        raise ValueError("DomURLs_BERT Stage A needs an epoch count or a time cap")
     ds = BERTDataset(texts=urls, labels=labels, max_length=128, pretrained_path=str(public))
     dl = torch.utils.data.DataLoader(ds, batch_size=128, shuffle=False, num_workers=8, pin_memory=True, drop_last=True)
     model = PLMEncoder(output_size=2, drop_prob=0.2, pretrained_path=str(public)).cuda().train()
@@ -68,7 +70,7 @@ def stage_a(cfg, smoke):
     steps = seen = epochs = 0
     losses = []
     expired = False
-    while not expired:
+    while not expired and (max_epochs is None or epochs < max_epochs):
         epochs += 1
         for x, y in dl:
             if time.monotonic() - start >= budget:
@@ -93,7 +95,8 @@ def stage_a(cfg, smoke):
     AutoTokenizer.from_pretrained(str(public), local_files_only=True).save_pretrained(out)
     common.write_json(out / "complete.json", {"steps": steps, "urls_seen": seen, "epochs_started": epochs,
                                               "corpus_rows": int(len(labels)), "seconds": time.monotonic() - start,
-                                              "budget_seconds": budget, "seed": seed, "smoke": smoke,
+                                              "budget_seconds": budget, "max_epochs": max_epochs, "seed": seed,
+                                              "smoke": smoke,
                                               "final_loss": float(np.mean(losses[-2000:])) if losses else None})
 
 

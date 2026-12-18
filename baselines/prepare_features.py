@@ -90,7 +90,7 @@ def main():
         columns = [c for c in EXTRACTOR.feature_columns if c not in PAGE_FEATURES]
         urls, _, _ = common.corpus(cfg, a.smoke)
         np.save(out / "stealth_corpus.npy", stealth_features(urls, pool))
-        for name in cfg.sources + cfg.targets:
+        for name in cfg.sources + cfg.targets + cfg.held_out:
             df = common.load_dataset(cfg, name)
             np.save(out / f"stealth_{name}.npy", stealth_features(df.url.astype(str).tolist(), pool))
             if name in cfg.sources:

@@ -6,6 +6,7 @@
 data/
   sources/TR-1.csv.gz   TR-2.csv.gz   TR-3.csv.gz                    training sources
   targets/TE-1.csv.gz   TE-2.csv.gz   TE-3.csv.gz   TE-4.csv.gz   TE-5.csv.gz   external test sets
+  held_out/TE-6.csv.gz                                             held-out test set
   corpus/corpus.csv                                                labelled corpus (download, see below)
 ```
 
@@ -20,7 +21,7 @@ The row order is the one used in all experiments; the position of a row is its i
 
 ## Datasets
 
-The files are the versions after strict cross-pair deduplication, in which no URL occurs in more than one dataset.
+The files of TR-1 to TE-5 are the versions after strict cross-pair deduplication, in which no URL occurs in more than one dataset. TE-6 is distributed in full; its primary rows are selected in code (see below).
 
 | ID | Name | Role | Period | Phishing | Legitimate | Total |
 |---|---|---|---|---:|---:|---:|
@@ -32,10 +33,13 @@ The files are the versions after strict cross-pair deduplication, in which no UR
 | TE-3 | StealthPhisher2025 | external test | 2025 | 90,924 | 72,969 | 163,893 |
 | TE-4 | CatchPhish-DS2 | external test | 2019 | 11,941 | 42,189 | 54,130 |
 | TE-5 | PILU-60K | external test | 2022 | 19,438 | 32,889 | 52,327 |
+| TE-6 | TemporalShift-120K | held-out test | Sep 2025–Jun 2026 | 56,400 | 63,600 | 120,000 |
 
 SHA-256 checksums of all files are listed in `SHA256SUMS`; verify them with `sha256sum -c SHA256SUMS` from this directory.
 
 **Curated for this study.** TE-1 was built in June 2025 from four threat-intelligence feeds (URLHaus, PhishStats, Phishing.Database and OpenPhish), collected at one-week intervals to reduce domain-wise similarity, with legitimate URLs from Common Crawl, Wikipedia citations, GitHub README files, Stack Overflow hyperlinks and deep links of popular sites. TE-2 was built on 15 January 2026 from PhishTank, with legitimate URLs sampled as for TE-1.
+
+**Held-out test set.** TE-6 (TemporalShift-120K) is the temporal test set of the ExpertFusion study (Hussain et al., 2026), with phishing URLs collected between September 2025 and June 2026. It played no part in the development of the framework. The paper reports its primary rows: every URL whose normalised form (no scheme, leading `www.` or final slash) occurs in the corpus, a training source or TE-1 to TE-5 is removed, and repeated URLs are dropped, which leaves 105,154 URLs (41,562 phishing, 63,592 legitimate). `grounded_escalation.data.held_out_rows` selects them; `analysis/held_out.py` also reports all 120,000 rows.
 
 **Public datasets.** TR-1 (PhishStorm), TR-2 (GramBeddings), TR-3 (phishing_site_urls), TE-3 (StealthPhisher2025), TE-4 (CatchPhish-DS2) and TE-5 (PILU-60K) are redistributed here in their deduplicated form for reproducibility. Please cite the original publications listed in the paper when using them; their original terms of use apply.
 

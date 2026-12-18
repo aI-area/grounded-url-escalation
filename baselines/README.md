@@ -14,7 +14,7 @@ Stage A budgets (`configs/default.yaml`, section `baselines`):
 | Baseline | Stage A |
 |---|---|
 | BERT-PhishFinder, TransURL, PMANet | 3 passes over the corpus |
-| DomURLs_BERT | 8 hours of GPU time (about 2.5 passes) |
+| DomURLs_BERT | 3 passes over the corpus (an 8-hour cap, about 2.5 passes, is set with `epochs: null, hours: 8`) |
 | DEPHIDES, StealthPhisher, GramBeddings | the authors' epoch count, within 8 hours |
 
 Stage B uses each author's validation split, epoch count and early-stopping or checkpoint rule, with a 6-hour wall-time cap for the models trained through `tf_models.py` and `torch_models.py`.
@@ -63,6 +63,6 @@ PYTHON_TORCH=<torch-env>/bin/python PYTHON_TF=<tf-env>/bin/python \
 python baselines/evaluate_baselines.py
 ```
 
-Each step has a `--smoke` flag that trains on a few thousand rows to check an installation. Scores are written to `work_dir/baselines/<model>/<arm>_<source>/<set>.npz` with the dataset row ids, labels and positive-class probabilities.
+Each step has a `--smoke` flag that trains on a few thousand rows to check an installation. Scores are written to `work_dir/baselines/<model>/<arm>_<source>/<set>.npz` with the dataset row ids, labels and positive-class probabilities. Every model scores the held-out test split of each training source (`<source>_test`, used for the development transfers and for calibration), the external test sets and the held-out set TE-6.
 
 ExpertFusion, the eighth baseline in the paper, is compared through the per-URL predictions released with its own code.

@@ -22,7 +22,7 @@ def main():
     ap.add_argument("--encoder", required=True, help="pretrained, seed42, seed43 or seed44")
     a = ap.parse_args()
     cfg = load_config(a.config)
-    for name in cfg.sources + cfg.targets:
+    for name in cfg.sources + cfg.targets + cfg.held_out:
         path = cfg.embedding_file(a.encoder, name)
         if path.exists():
             continue

@@ -97,10 +97,12 @@ def source(cfg: Config, name: str, smoke: bool = False):
 
 
 def evaluation_sets(cfg: Config, name: str, smoke: bool = False) -> Iterator[Tuple[str, pd.DataFrame, np.ndarray]]:
-    """(set name, data frame, row positions) for the source test split and every external test set."""
-    df = load_dataset(cfg, name)
-    sets = [(f"{name}_test", df, np.sort(source_split(cfg, name)["test"]))]
-    sets += [(t, load_dataset(cfg, t), None) for t in cfg.targets]
+    """(set name, data frame, row positions) for the held-out test split of every
+    training source (``<source>_test``; those of the other sources hold the
+    development rows used for calibration), every external test set and every
+    held-out test set."""
+    sets = [(f"{s}_test", load_dataset(cfg, s), np.sort(source_split(cfg, s)["test"])) for s in cfg.sources]
+    sets += [(t, load_dataset(cfg, t), None) for t in cfg.targets + cfg.held_out]
     for set_name, frame, rows in sets:
         if rows is None:
             rows = np.arange(len(frame))
