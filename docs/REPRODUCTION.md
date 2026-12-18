@@ -438,14 +438,14 @@ The paper's DomURLs_BERT runs three full passes of its corpus stage (`baselines.
 python analysis/latency.py --single
 ```
 
-500 escalated test URLs, one request at a time, on a shared server (milliseconds):
+500 escalated test URLs, one request at a time, on a shared server with an NVIDIA RTX A6000 (milliseconds). Run 1 used a GPU shared with another job; run 2 repeated the measurement on a nearly free GPU. Timings depend on the load of the machine.
 
-| Step | Median | 95th percentile | 99th percentile |
-|---|---:|---:|---:|
-| Stage II detector | 141 | 164 | 193 |
-| Retrieval | 38 | 45 | 48 |
-| LLM call | 524 | 663 | 814 |
-| Escalated URL, total | 705 | 856 | 1,009 |
+| Step | Run 1 median | 95th pct. | 99th pct. | Run 2 median | 95th pct. | 99th pct. |
+|---|---:|---:|---:|---:|---:|---:|
+| Stage II detector | 141 | 164 | 193 | 84 | 115 | 139 |
+| Retrieval | 38 | 45 | 48 | 18 | 26 | 31 |
+| LLM call | 524 | 663 | 814 | 525 | 753 | 871 |
+| Escalated URL, total | 705 | 856 | 1,009 | 626 | 863 | 974 |
 
 ### Per-transfer tables
 
