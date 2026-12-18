@@ -128,5 +128,60 @@ class Framework:
         return {**r, "escalated": escalated, "llm": p_llm, "final": final}
 
 
-__all__ = ["Detector", "Retriever", "Framework", "load_stacker", "release_gpu"]
+def load_stackers(cfg: Config) -> dict:
+    """Final stackers of both language model inputs (``grounded``, ``url_only``)."""
+    from sklearn.linear_model import LogisticRegression
+
+    out = {}
+    for mode, coef in json.loads((cfg.results_dir() / "summary.json").read_text())["stackers"].items():
+        m = LogisticRegression()
+        m.classes_ = np.array([0, 1])
+        m.coef_ = np.array([[coef["a_detector"], coef["b_llm"]]])
+        m.intercept_ = np.array([coef["c_intercept"]])
+        out[mode] = m
+    return out
+
+
+def score_sources(cfg: Config, urls: Sequence[str], sources: Sequence[str] | None = None,
+                  modes: Sequence[str] = ("grounded",)) -> Dict[str, np.ndarray]:
+    """Score URLs with the framework of every training source in batch.
+
+    The detectors run one source at a time; evidence and the language model are
+    computed once per distinct URL escalated for at least one source. Returns
+    ``detector_<source>``, ``llm_<mode>`` and ``<mode>_<source>`` (final
+    probabilities) arrays aligned with ``urls``.
+    """
+    urls = [str(u) for u in urls]
+    sources = list(sources or cfg.sources)
+    tau, clip = cfg["gate"]["tau"], cfg["stacking"]["clip"]
+    out: Dict[str, np.ndarray] = {}
+    escalated_any = np.zeros(len(urls), bool)
+    for source in sources:
+        detector = Detector(cfg, source)
+        out[f"detector_{source}"] = detector.readouts(urls)["detector"]
+        del detector
+        _release_gpu()
+        escalated_any |= escalation_mask(out[f"detector_{source}"], tau)
+    unique = sorted({u for u, e in zip(urls, escalated_any) if e})
+    evidence = None
+    if unique and "grounded" in modes:
+        retriever = Retriever(cfg)
+        evidence = retriever.evidence(unique)
+        del retriever
+        _release_gpu()
+    judge = LanguageModelJudge(cfg["llm"]) if unique else None
+    stackers = load_stackers(cfg)
+    for mode in modes:
+        p = judge.score(unique, evidence if mode == "grounded" else None)["probability"] if unique else []
+        lookup = dict(zip(unique, p))
+        out[f"llm_{mode}"] = np.array([lookup.get(u, 0.5) for u in urls])
+        for source in sources:
+            det = out[f"detector_{source}"]
+            out[f"{mode}_{source}"] = combine(det, out[f"llm_{mode}"], escalation_mask(det, tau), stackers[mode], clip)
+    del judge
+    _release_gpu()
+    return out
+
+
+__all__ = ["Detector", "Retriever", "Framework", "load_stacker", "load_stackers", "score_sources", "release_gpu"]
 release_gpu = _release_gpu

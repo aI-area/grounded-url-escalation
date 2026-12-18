@@ -60,6 +60,60 @@ def paired_comparison(ours: pd.DataFrame, other: pd.DataFrame, metrics: Iterable
     return result
 
 
+def holm(pvalues) -> np.ndarray:
+    """Holm-adjusted p-values (step-down, monotone, capped at 1)."""
+    p = np.asarray(pvalues, dtype="float64")
+    order = np.argsort(p)
+    adj = np.minimum(1.0, np.maximum.accumulate((len(p) - np.arange(len(p))) * p[order]))
+    out = np.empty_like(adj)
+    out[order] = adj
+    return out
+
+
+def target_bootstrap(diff: pd.Series, resamples: int = 10000, seed: int = 0) -> list:
+    """95% interval of a mean difference when the test sets, not the transfers, are
+    resampled: ``diff`` is indexed by (source, target); the mean over sources is
+    taken per target and the targets are drawn with replacement."""
+    per_target = diff.groupby(level="target").mean().to_numpy()
+    rng = np.random.default_rng(seed)
+    boot = per_target[rng.integers(0, len(per_target), (resamples, len(per_target)))].mean(1)
+    return [float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))]
+
+
+def two_level_bootstrap(y_by_target: Dict[str, np.ndarray], preds: Dict[str, Dict[str, list]], ref: str,
+                        resamples: int = 2000, seed: int = 0) -> Dict[str, dict]:
+    """95% intervals of F1 and FPR differences (``ref`` minus every other system)
+    when the test sets are resampled and, within each, the URLs (Poisson weights
+    shared by all systems and sources).
+
+    ``preds[system][target]`` is the list of probability arrays of the training
+    sources for that target (NaN where a system has no score; counted as legitimate).
+    """
+    rng = np.random.default_rng(seed)
+    targets, names = list(y_by_target), list(preds)
+    bank = np.zeros((len(targets), resamples, len(names), 2))
+    for t, target in enumerate(targets):
+        y = y_by_target[target]
+        pos = (y == 1).astype("float32")
+        P = np.stack([np.nan_to_num(p, nan=0) >= 0.5 for n in names for p in preds[n][target]], 1).astype("float32")
+        n_src = P.shape[1] // len(names)
+        for s in range(0, resamples, 100):
+            w = rng.poisson(1.0, (100, len(y))).astype("float32")
+            tp, called = (w * pos) @ P, w @ P
+            n_pos = (w * pos).sum(1)[:, None]
+            n_neg = w.sum(1)[:, None] - n_pos
+            f1 = 200 * tp / (called + n_pos)
+            fpr = 100 * (called - tp) / n_neg
+            bank[t, s:s + 100, :, 0] = f1.reshape(100, len(names), n_src).mean(2)
+            bank[t, s:s + 100, :, 1] = fpr.reshape(100, len(names), n_src).mean(2)
+    pick = rng.integers(0, len(targets), (resamples, len(targets)))
+    draw = rng.integers(0, resamples, (resamples, len(targets)))
+    boot = bank[pick, draw].mean(1)
+    r = names.index(ref)
+    return {n: {m: [float(x) for x in np.percentile(boot[:, r, k] - boot[:, a, k], [2.5, 97.5])]
+                for k, m in enumerate(("f1", "fpr"))} for a, n in enumerate(names) if a != r}
+
+
 def recall_specificity(y: np.ndarray, p: np.ndarray) -> Dict[str, float]:
     q = np.asarray(p) >= 0.5
     y = np.asarray(y).astype(int)

@@ -12,7 +12,7 @@ SOURCES="TR-1 TR-2 TR-3"
 # ---------------------------------------------------------------- data
 python scripts/prepare_data.py --config "$CONFIG"
 
-# ---------------------------------------------------------------- Stage I: contrastive adaptation
+# ---------------------------------------------------------------- Stage I: pairwise adaptation
 for seed in $SEEDS; do
   python scripts/train_encoder.py --config "$CONFIG" --seed "$seed"
   python scripts/encode_datasets.py --config "$CONFIG" --encoder "seed$seed"
@@ -62,3 +62,21 @@ for source in $SOURCES; do
   python analysis/retrieval_attention_head.py train --config "$CONFIG" --source "$source"
 done
 python analysis/retrieval_attention_head.py evaluate --config "$CONFIG"
+
+# ---------------------------------------------------------------- controls, sensitivity and held-out test
+python analysis/dataset_overlap.py --config "$CONFIG"
+python analysis/calibration_without_llm.py --config "$CONFIG"
+python analysis/domain_views.py --config "$CONFIG"
+for step in tfidf lookup knn evaluate; do
+  python analysis/simple_references.py "$step" --config "$CONFIG"
+done
+python analysis/llm_sensitivity.py prompts --config "$CONFIG"
+python analysis/llm_sensitivity.py score --config "$CONFIG" --tag qwen32b
+python analysis/llm_sensitivity.py evaluate --config "$CONFIG"
+python analysis/attacks.py --config "$CONFIG"
+python analysis/similarity_by_epoch.py train --config "$CONFIG"
+python analysis/similarity_by_epoch.py measure --config "$CONFIG"
+python analysis/held_out.py score --config "$CONFIG"
+python analysis/held_out.py score --config "$CONFIG" --http
+python analysis/held_out.py evaluate --config "$CONFIG"
+python analysis/latency.py --config "$CONFIG" --single

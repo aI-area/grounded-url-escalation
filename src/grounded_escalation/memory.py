@@ -6,10 +6,10 @@ The same machinery serves two purposes:
   encoder space;
 * evidence retrieval for Stage III, in the **pre-trained** encoder space.
 
-Contrastive adaptation collapses each class towards a single direction
-(Proposition 1 of the paper), so near neighbours in the adapted space restate
-the predicted class rather than resembling the query; that is why evidence is
-retrieved in the pre-trained space.
+Stage I adaptation concentrates each class in a narrow region of the space
+(analysis/similarity_by_epoch.py measures this), so near neighbours in the
+adapted space are near-duplicates of one label rather than URLs that resemble
+the query; that is why evidence is retrieved in the pre-trained space.
 """
 from __future__ import annotations
 

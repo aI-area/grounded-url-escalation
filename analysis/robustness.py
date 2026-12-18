@@ -13,11 +13,8 @@ import pandas as pd
 
 from grounded_escalation.config import load_config
 from grounded_escalation.data import load_dataset
-from grounded_escalation.detector import escalation_mask
-from grounded_escalation.framework import Detector, Retriever, load_stacker, release_gpu
-from grounded_escalation.knowledge import LanguageModelJudge
+from grounded_escalation.framework import score_sources
 from grounded_escalation.perturbations import FAMILIES, perturb
-from grounded_escalation.stacking import combine
 
 
 def sample(cfg, per_class=1000, seed=0):
@@ -38,7 +35,6 @@ def main():
     ap.add_argument("--config", default="configs/default.yaml")
     a = ap.parse_args()
     cfg = load_config(a.config)
-    tau, clip = cfg["gate"]["tau"], cfg["stacking"]["clip"]
     base = sample(cfg)
     variants = [base.assign(variant="original", purl=base.url)]
     for family in FAMILIES:
@@ -47,29 +43,10 @@ def main():
     df = pd.concat(variants, ignore_index=True)
     urls = df.purl.astype(str).tolist()
 
-    # 1. detectors, one training source at a time
-    escalated_any = np.zeros(len(df), bool)
+    scores = score_sources(cfg, urls)
     for source in cfg.sources:
-        detector = Detector(cfg, source)
-        df[f"detector_{source}"] = detector.readouts(urls)["detector"]
-        del detector
-        release_gpu()
-        escalated_any |= escalation_mask(df[f"detector_{source}"].to_numpy(), tau)
-
-    # 2. evidence and 3. language model, once per distinct escalated URL
-    unique = sorted(set(df.purl[escalated_any].astype(str)))
-    retriever = Retriever(cfg)
-    evidence = retriever.evidence(unique)
-    del retriever
-    release_gpu()
-    p_llm = dict(zip(unique, LanguageModelJudge(cfg["llm"]).score(unique, evidence)["probability"]))
-    llm = np.array([p_llm.get(u, 0.5) for u in urls])
-
-    # 4. stacking
-    stacker = load_stacker(cfg)
-    for source in cfg.sources:
-        p = df[f"detector_{source}"].to_numpy()
-        df[f"final_{source}"] = combine(p, llm, escalation_mask(p, tau), stacker, clip)
+        df[f"detector_{source}"] = scores[f"detector_{source}"]
+        df[f"final_{source}"] = scores[f"grounded_{source}"]
 
     rec = []
     original = df[df.variant == "original"].reset_index(drop=True)

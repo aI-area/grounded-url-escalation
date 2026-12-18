@@ -2,7 +2,8 @@
 
 Reports, for each space, the distribution of the top-1 cosine similarity, the
 share of URLs with a near-duplicate neighbour (similarity >= 0.99) and the
-share whose shown examples carry both labels. A class-collapsed space returns
+share whose shown examples carry both labels. A space in which each class is
+concentrated in a narrow region returns
 near-duplicates of a single label, which restates the detector's own vote.
 """
 import argparse

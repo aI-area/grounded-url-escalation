@@ -1,4 +1,5 @@
-"""Stage I: supervised contrastive adaptation of a sentence encoder to URLs.
+"""Stage I: pairwise adaptation of a sentence encoder to URLs (supervised
+similarity learning; called ``contrastive`` in the code and file names).
 
 Each training example pairs an anchor URL with a partner of the same class
 (target cosine 1) or of the other class (target cosine 0), with probability
@@ -15,6 +16,7 @@ from __future__ import annotations
 
 import random
 import time
+from pathlib import Path
 from typing import List, Sequence
 
 import numpy as np
@@ -81,15 +83,41 @@ def _classification_loss(model):
     return BinaryClassificationLoss()
 
 
-def train_encoder(cfg: Config, seed: int, objective: str = "contrastive") -> str:
-    """Adapt the base encoder on the corpus training split and save the final (epoch-3) weights."""
+def _checkpoint_saver(out, epoch: int, per_epoch: int):
+    """Evaluator that only saves the encoder ``per_epoch - 1`` times within an epoch
+    (the end of the epoch is saved separately) as ``e<epoch-1>.<25|50|75>``."""
+    from sentence_transformers.evaluation import SentenceEvaluator
+
+    class Saver(SentenceEvaluator):
+        def __init__(self):
+            super().__init__()
+            self.calls = 0
+            self.primary_metric = None
+
+        def __call__(self, model, output_path=None, epoch_=-1, steps=-1):
+            self.calls += 1
+            if self.calls < per_epoch:
+                model.save(str(out / f"e{epoch - 1}.{round(100 * self.calls / per_epoch)}"))
+            return 0.0
+
+    return Saver()
+
+
+def train_encoder(cfg: Config, seed: int, objective: str = "contrastive", checkpoints_per_epoch: int = 0,
+                  out=None) -> str:
+    """Adapt the base encoder on the corpus training split and save the final (epoch-3) weights.
+
+    With ``checkpoints_per_epoch = k > 0`` (used by analysis/similarity_by_epoch.py)
+    the encoder is also saved k times per epoch below ``out``: ``e<i>.<pct>``
+    within an epoch and ``e<i>.0`` after epoch i.
+    """
     import torch
     from sentence_transformers import SentenceTransformer, losses
     from torch.utils.data import DataLoader
 
     if objective not in ("contrastive", "supervised"):
         raise ValueError(objective)
-    out = cfg.encoder_dir(seed, objective)
+    out = cfg.encoder_dir(seed, objective) if out is None else Path(out)
     if (out / "complete.json").exists():
         log.info("%s encoder seed %d already trained", objective, seed)
         return str(out)
@@ -116,10 +144,14 @@ def train_encoder(cfg: Config, seed: int, objective: str = "contrastive") -> str
         loader = DataLoader(dataset, shuffle=True, batch_size=p["batch_size"],
                             num_workers=p["num_workers"], pin_memory=True)
         warmup = int(len(dataset) // p["batch_size"] * p["warmup_ratio"]) if epoch == 1 else 0
+        extra = {}
+        if checkpoints_per_epoch:
+            extra = {"evaluator": _checkpoint_saver(out, epoch, checkpoints_per_epoch),
+                     "evaluation_steps": len(loader) // checkpoints_per_epoch}
         model.fit(train_objectives=[(loader, loss)], epochs=1, warmup_steps=warmup,
                   optimizer_params={"lr": p["learning_rate"], "weight_decay": p["weight_decay"]},
-                  show_progress_bar=True, use_amp=True, save_best_model=False)
-        model.save(str(out))
+                  show_progress_bar=True, use_amp=True, save_best_model=False, **extra)
+        model.save(str(out / f"e{epoch}.0") if checkpoints_per_epoch else str(out))
         if objective == "supervised":
             torch.save(loss.head.state_dict(), out / "classification_head.pt")
         records.append({"epoch": epoch, "updates": len(loader), "seconds": time.monotonic() - t0})
