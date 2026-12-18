@@ -35,7 +35,7 @@ def main():
     for tau in a.taus:
         dev, test = collect(cfg, "dev", tau), collect(cfg, "test", tau)
         for mode, label in LABELS.items():
-            stacker = fit_stacker(stacker_parts(dev, mode), C, clip)
+            stacker = fit_stacker(stacker_parts(dev, mode, cfg["stacking"].get("exclude_known_urls", True)), C, clip)
             for d in test:
                 p = combine(d["det"], d["llm"][mode], d["esc"], stacker, clip)
                 rec.append({"llm_input": label, "tau": tau, "source": d["source"], "target": d["target"],

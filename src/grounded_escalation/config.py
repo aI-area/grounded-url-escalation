@@ -35,6 +35,11 @@ class Config:
         return list(self.raw["datasets"]["targets"])
 
     @property
+    def held_out(self) -> List[str]:
+        """Further test sets that are evaluated separately and never enter the 15-transfer means."""
+        return list(self.raw["datasets"].get("held_out") or {})
+
+    @property
     def pairs(self) -> List[Tuple[str, str]]:
         """Development transfers: every ordered pair of distinct training sources."""
         return [(i, j) for i in self.sources for j in self.sources if i != j]
@@ -51,6 +56,8 @@ class Config:
             return self.data_root / d["sources"][name]
         if name in d["targets"]:
             return self.data_root / d["targets"][name]
+        if name in (d.get("held_out") or {}):
+            return self.data_root / d["held_out"][name]
         raise KeyError(f"Unknown dataset: {name}")
 
     @property
@@ -67,6 +74,9 @@ class Config:
 
     def dev_rows_file(self, source: str, target: str) -> Path:
         return self.work_dir / "data" / "dev_rows" / f"{source}__{target}.npy"
+
+    def calibration_keep_file(self, source: str, target: str) -> Path:
+        return self.work_dir / "data" / "calibration_keep" / f"{source}__{target}.npz"
 
     def encoder_dir(self, seed: int, objective: str = "contrastive") -> Path:
         prefix = "" if objective == "contrastive" else f"{objective}_"

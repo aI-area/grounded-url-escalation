@@ -47,8 +47,9 @@ def registered_domain(url: str) -> str:
 
 
 def match_key(url: str) -> str:
-    """Scheme-, ``www.``- and trailing-slash-insensitive form used to keep a URL
-    from being shown as evidence for itself."""
+    """Scheme-, ``www.``- and trailing-slash-insensitive form of a URL, used to keep
+    a URL from being shown as evidence for itself and to find URLs shared
+    between datasets."""
     import re
 
     u = re.sub(r"^[a-z][a-z0-9+.-]*://", "", str(url).strip().lower())
@@ -180,3 +181,54 @@ def evaluation_rows(cfg: Config, split: str, source: str, target: str) -> np.nda
     if split == "dev":
         return dev_rows(cfg, source, target)
     return np.arange(len(load_dataset(cfg, target)))
+
+
+# ---------------------------------------------------------------------- calibration rows
+_KEYS: Dict[tuple, set] = {}
+
+
+def _keys(cfg: Config, what: str) -> set:
+    """Match keys of the corpus training split (``what='corpus'``) or of every row of a dataset."""
+    key = (str(cfg.work_dir), what)
+    if key not in _KEYS:
+        if what == "corpus":
+            corpus, split = prepare_corpus(cfg)
+            urls = corpus.url.to_numpy()[split["train"]]
+        elif what == "corpus_all":
+            urls = prepare_corpus(cfg)[0].url.to_numpy()
+        else:
+            urls = load_dataset(cfg, what).url.astype(str).to_numpy()
+        _KEYS[key] = set(map(match_key, urls))
+    return _KEYS[key]
+
+
+def calibration_keep(cfg: Config, source: str, target: str, rows: np.ndarray) -> np.ndarray:
+    """True for the development rows that may enter a calibration fit.
+
+    A development row is left out when its URL, ignoring the scheme, ``www.``
+    and a final slash, occurs in the corpus training split or anywhere in the
+    training source ``source``. Such URLs could have been seen by the detector
+    or by the corpus memory, so they would make the detector look more reliable
+    on development rows than on new URLs.
+    """
+    path = cfg.calibration_keep_file(source, target)
+    if not path.exists():
+        seen = _keys(cfg, "corpus") | _keys(cfg, source)
+        all_rows = dev_rows(cfg, source, target)
+        urls = load_dataset(cfg, target).url.astype(str).to_numpy()[all_rows]
+        keep = np.array([match_key(u) not in seen for u in urls])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(path, rows=all_rows, keep=keep)
+    z = np.load(path)
+    lookup = dict(zip(z["rows"].tolist(), z["keep"].tolist()))
+    return np.array([lookup[int(r)] for r in rows], dtype=bool)
+
+
+def held_out_rows(cfg: Config, name: str) -> np.ndarray:
+    """Primary rows of a held-out test set: one row per normalised URL, and no URL
+    that occurs in the corpus, in a training source or in another test set."""
+    seen = set(_keys(cfg, "corpus_all"))
+    for other in cfg.sources + cfg.targets:
+        seen |= _keys(cfg, other)
+    keys = load_dataset(cfg, name).url.astype(str).map(match_key)
+    return np.flatnonzero((~keys.isin(seen) & ~keys.duplicated()).to_numpy())

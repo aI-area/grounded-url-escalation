@@ -18,10 +18,12 @@ datasets:
     TE-3: targets/TE-3.csv.gz
     TE-4: targets/TE-4.csv.gz
     TE-5: targets/TE-5.csv.gz
+  held_out:                    # evaluated separately (analysis/held_out.py), never in the 15-transfer means
+    TE-6: held_out/TE-6.csv.gz
   corpus_validation_domains: 20000
   split_seed: 42
 
-# Stage I: supervised contrastive adaptation of the sentence encoder.
+# Stage I: pairwise adaptation (cosine regression on URL pairs) of the sentence encoder.
 encoder:
   base_model: sentence-transformers/all-MiniLM-L12-v2
   seeds: [42, 43, 44]
@@ -89,6 +91,10 @@ llm:
 stacking:
   C: 1.0
   clip: 1.0e-6
+  # Development URLs that also occur in the corpus training split or in the
+  # training source are left out of every calibration fit; the remaining rows
+  # are reweighted to the class share before removal (see stacking.py).
+  exclude_known_urls: true
 
 evaluation:
   bootstrap_resamples: 10000
@@ -102,7 +108,7 @@ baselines:
   seed: 42
   stage_b_hours: 6
   stage_a:
-    domurls_bert:     {epochs: null, hours: 8}
+    domurls_bert:     {epochs: 3,    hours: null}
     dephides:         {epochs: 20,   hours: 8}
     stealthphisher:   {epochs: 50,   hours: 8}
     grambeddings:     {epochs: 5,    hours: 8}

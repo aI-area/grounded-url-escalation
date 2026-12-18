@@ -128,7 +128,7 @@ def f1(y, q):
 
 def analyze(cfg, baselines):
     tau, C, clip = cfg["gate"]["tau"], cfg["stacking"]["C"], cfg["stacking"]["clip"]
-    stackers = fit_stackers(collect(cfg, "dev", tau), C, clip)
+    stackers = fit_stackers(collect(cfg, "dev", tau), C, clip, cfg["stacking"].get("exclude_known_urls", True))
     df = pd.read_csv(cohort_dir(cfg) / "scores.csv", keep_default_na=False)
     for name, path in baselines.items():
         z = np.load(path)  # row_id plus one probability array per training source

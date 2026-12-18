@@ -5,6 +5,12 @@ transfer is fitted on the other five. The final stacker, fitted on all six
 development transfers, is applied unchanged to the external test sets, which
 play no part in any fit or selection.
 
+Development URLs that also occur in the corpus training split or in the
+training source are left out of the fits, with class-restoring weights
+(``stacking.exclude_known_urls``); development metrics are computed on the
+remaining rows. ``--all-development-rows`` fits on every development row
+instead and writes to ``results/all_development_rows``.
+
 Outputs (below ``work_dir/results``):
   dev_cells.csv, test_cells.csv   per-transfer metrics of every system
   summary.json                    means, LLM accuracy on escalated URLs, coefficients
@@ -30,6 +36,8 @@ MODES = {"url_only": "Proposed, URL-only LLM", "grounded": "Proposed"}
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--config", default="configs/default.yaml")
+    ap.add_argument("--all-development-rows", action="store_true",
+                    help="calibrate on all development rows, including URLs that occur in the corpus or the source")
     ap.add_argument("--tau", type=float, default=None,
                     help="smaller gate threshold for the cost analysis (must not exceed the configured one, "
                          "whose escalated URLs have already been scored)")
@@ -39,25 +47,44 @@ def main():
     if tau > cfg["gate"]["tau"]:
         raise ValueError("--tau cannot exceed the configured gate threshold")
     C, clip = cfg["stacking"]["C"], cfg["stacking"]["clip"]
-    out = cfg.results_dir() if a.tau is None else cfg.results_dir() / f"tau_{tau:.2f}"
+    excl = cfg["stacking"].get("exclude_known_urls", True) and not a.all_development_rows
+    final = a.tau is None and excl
+    out = cfg.results_dir()
+    if a.tau is not None:
+        out = out / f"tau_{tau:.2f}"
+    if not excl:
+        out = out / "all_development_rows"
     out.mkdir(parents=True, exist_ok=True)
-    summary = {"tau": tau}
+    summary = {"tau": tau, "exclude_known_urls": bool(excl)}
 
     # ---------------------------------------------------------------- development
     dev = collect(cfg, "dev", tau)
+    if not excl:
+        for d in dev:
+            d["keep"] = np.ones(len(d["y"]), bool)
+    summary["dev_rows"] = {f"{d['source']} -> {d['target']}": {
+        "rows": len(d["y"]), "kept": int(d["keep"].sum()), "escalated": int(d["esc"].sum()),
+        "escalated_kept": int((d["esc"] & d["keep"]).sum()),
+        "escalated_phishing_share": float(d["y"][d["esc"]].mean()) if d["esc"].any() else None,
+        "escalated_kept_phishing_share": float(d["y"][d["esc"] & d["keep"]].mean()) if (d["esc"] & d["keep"]).any() else None,
+    } for d in dev}
     rec, stackers = [], {}
     for m, system in MODES.items():
-        parts = stacker_parts(dev, m)
+        parts = stacker_parts(dev, m, excl)
         for n, d in enumerate(dev):
+            if not d["keep"].any():
+                continue
             held_out = fit_stacker([x for k, x in enumerate(parts) if k != n], C, clip)
+            p = combine(d["det"], d["llm"][m], d["esc"], held_out, clip)
             rec.append({"system": system, "source": d["source"], "target": d["target"],
-                        **binary_metrics(d["y"], combine(d["det"], d["llm"][m], d["esc"], held_out, clip))})
+                        **binary_metrics(d["y"][d["keep"]], p[d["keep"]])})
         stackers[m] = fit_stacker(parts, C, clip)
         yy = np.concatenate([p[2] for p in parts])
         summary[f"dev_llm_on_escalated_{m}"] = recall_specificity(yy, np.concatenate([p[1] for p in parts]))
     for d in dev:
-        rec.append({"system": "Proposed, detector only", "source": d["source"], "target": d["target"],
-                    **binary_metrics(d["y"], d["det"])})
+        if d["keep"].any():
+            rec.append({"system": "Proposed, detector only", "source": d["source"], "target": d["target"],
+                        **binary_metrics(d["y"][d["keep"]], d["det"][d["keep"]])})
     dev_cells = pd.DataFrame(rec)
     dev_cells.to_csv(out / "dev_cells.csv", index=False)
     summary["dev_means"] = dev_cells.groupby("system")[METRICS].mean().round(3).to_dict(orient="index")
@@ -79,7 +106,7 @@ def main():
                         "escalated": 100 * d["esc"].mean(), **binary_metrics(d["y"], p)})
             rec.append({"system": system, "subset": "domain not in corpus", "source": d["source"],
                         "target": d["target"], "n": int(unseen.sum()), **binary_metrics(d["y"][unseen], p[unseen])})
-            if a.tau is None:
+            if final:
                 tag = {"Proposed": "grounded", "Proposed, URL-only LLM": "url_only",
                        "Proposed, detector only": "detector"}[system]
                 save_predictions(cfg.prediction_file(tag, "final", "test", d["source"], d["target"]),

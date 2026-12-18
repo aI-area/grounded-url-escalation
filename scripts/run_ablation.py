@@ -28,7 +28,7 @@ log = get_logger("ablation")
 
 def stage_two_three(cfg):
     tau, C, clip = cfg["gate"]["tau"], cfg["stacking"]["C"], cfg["stacking"]["clip"]
-    stackers = fit_stackers(collect(cfg, "dev", tau), C, clip)
+    stackers = fit_stackers(collect(cfg, "dev", tau), C, clip, cfg["stacking"].get("exclude_known_urls", True))
     rec = []
     for d in collect(cfg, "test", tau):
         det, esc, s = d["det"], d["esc"], d["scores"]
@@ -52,7 +52,7 @@ def stage_two_three(cfg):
 
 def stage_one(cfg):
     rec = []
-    encoders = [("Stage I: contrastive adaptation", "trees", cfg["encoder"]["seeds"]),
+    encoders = [("Stage I: pairwise adaptation", "trees", cfg["encoder"]["seeds"]),
                 ("Stage I: supervised fine-tuning on the corpus", "trees_supervised", cfg["encoder"]["seeds"]),
                 ("Stage I: pre-trained encoder, no adaptation", "trees_pretrained", [cfg["encoder"]["seeds"][0]])]
     for name, readout, seeds in encoders:
@@ -88,7 +88,7 @@ def main():
     stage1 = df[df.variant.str.startswith("Stage I:")]
     if len(stage1):
         cell = stage1.groupby(["variant", "source", "target"])[METRICS].mean()
-        ours = cell.loc["Stage I: contrastive adaptation"]
+        ours = cell.loc["Stage I: pairwise adaptation"]
         for other in ("Stage I: supervised fine-tuning on the corpus", "Stage I: pre-trained encoder, no adaptation"):
             result[f"contrastive vs {other[9:]}"] = paired_comparison(
                 ours, cell.loc[other], ["f1", "ap"], ev["bootstrap_resamples"], ev["bootstrap_seed"])
